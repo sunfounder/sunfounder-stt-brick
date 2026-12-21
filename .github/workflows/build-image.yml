@@ -51,6 +51,11 @@ jobs:
             org.opencontainers.image.source=https://github.com/sunfounder/sunfounder-stt-brick
             org.opencontainers.image.version=${{ inputs.version }}
 
+      - name: Smoke test the built image
+        run: |
+          docker run --rm -v "$PWD/container/smoke_test.py:/tmp/smoke_test.py:ro" --entrypoint python3 \
+            "ghcr.io/sunfounder/sunfounder-stt:${{ inputs.version }}" /tmp/smoke_test.py
+
       - name: Report the digest for brick_compose.yaml
         run: |
           echo "### STT brick image" >> "$GITHUB_STEP_SUMMARY"
@@ -61,8 +66,3 @@ jobs:
         env:
           INPUT_VERSION: ${{ inputs.version }}
 
-      - name: Make the ghcr.io package public
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh api --method PATCH /orgs/sunfounder/packages/container/sunfounder-stt -f visibility=public
