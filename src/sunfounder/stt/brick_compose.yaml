@@ -2,7 +2,7 @@
 # .github/workflows/build-image.yml. See container/Dockerfile.
 services:
   sunfounder_stt:
-    image: ghcr.io/sunfounder/sunfounder-stt:1.0.2@sha256:REPLACE_WITH_IMAGE_DIGEST
+    image: ghcr.io/sunfounder/sunfounder-stt:1.0.2@sha256:246c12ce1527491e1926a84d5e0d945bd031113814cf13a02ea103c1e58ce2ea
     environment:
       - PULSE_SERVER=unix:/run/user/1000/pulse/native
     volumes:
