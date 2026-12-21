@@ -19,7 +19,7 @@ Speech-to-text Brick for Arduino UNO Q. It records from the Multimedia Carrier m
 Install from App Lab: **Bricks** -> **Community** -> **SunFounder STT** -> **Install**, then add it to an App. From a terminal:
 
 ```bash
-arduino-app-cli brick install sunfounder:stt@1.0.1
+arduino-app-cli brick install sunfounder:stt@1.0.2
 ```
 
 Declare it in `app.yaml`:
@@ -27,7 +27,7 @@ Declare it in `app.yaml`:
 ```yaml
 bricks:
   - sunfounder:stt:
-      version: 1.0.1
+      version: 1.0.2
 ```
 
 ## Code example and usage
