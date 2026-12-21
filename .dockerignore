@@ -1,0 +1,9 @@
+.git
+.github
+examples
+docs
+README.md
+LICENSE
+*.md
+__pycache__
+*.pyc

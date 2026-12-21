@@ -1,0 +1,19 @@
+# Registry release: every image is pinned by digest and is built by
+# .github/workflows/build-image.yml. See container/Dockerfile.
+services:
+  sunfounder_stt:
+    image: ghcr.io/sunfounder/sunfounder-stt:1.0.1@sha256:REPLACE_WITH_IMAGE_DIGEST
+    environment:
+      - PULSE_SERVER=unix:/run/user/1000/pulse/native
+    volumes:
+      - ${APP_HOME}/audio_output:/app/audio_output
+      - /run/arduino-router.sock:/run/arduino-router.sock
+      - /dev:/dev
+      - /usr/share/alsa:/usr/share/alsa:ro
+      - /run/user/1000/pulse:/run/user/1000/pulse
+    devices:
+      - /dev/snd:/dev/snd
+    group_add:
+      - "29"
+    device_cgroup_rules:
+      - c 116:* rmw

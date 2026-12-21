@@ -1,0 +1,15 @@
+.claude/
+.env*
+*.secret
+secrets.*
+credentials.*
+*.pem
+*.key
+__pycache__/
+*.pyc
+.venv/
+.cache/
+data/
+.vscode/
+.idea/
+.DS_Store

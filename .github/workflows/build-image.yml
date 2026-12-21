@@ -1,0 +1,68 @@
+name: Build STT brick image
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Image tag; must equal version in src/sunfounder/stt/brick_config.yaml"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the input against brick_config.yaml
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, sys
+          text = pathlib.Path("src/sunfounder/stt/brick_config.yaml").read_text()
+          match = re.search(r"^version:\s*(\S+)\s*$", text, re.M)
+          if not match or match.group(1) != os.environ["INPUT_VERSION"]:
+              sys.exit("workflow input does not match brick_config.yaml version")
+          PY
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the arm64 image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: container/Dockerfile
+          platforms: linux/arm64
+          push: true
+          tags: ghcr.io/sunfounder/sunfounder-stt:${{ inputs.version }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/sunfounder/sunfounder-stt-brick
+            org.opencontainers.image.version=${{ inputs.version }}
+
+      - name: Report the digest for brick_compose.yaml
+        run: |
+          echo "### STT brick image" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "ghcr.io/sunfounder/sunfounder-stt:${INPUT_VERSION}@${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          echo "digest=${{ steps.build.outputs.digest }}"
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+
+      - name: Make the ghcr.io package public
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api --method PATCH /orgs/sunfounder/packages/container/sunfounder-stt -f visibility=public

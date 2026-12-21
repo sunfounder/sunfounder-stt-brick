@@ -1,0 +1,8 @@
+name: Local STT
+description: Continuously records short clips and prints locally transcribed text
+python:
+  entry: python/main.py
+bricks:
+  - sunfounder:stt:
+      version: 1.0.1
+icon: 🎤
