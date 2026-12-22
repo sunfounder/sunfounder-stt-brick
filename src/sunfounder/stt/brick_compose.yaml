@@ -2,7 +2,7 @@
 # .github/workflows/build-image.yml. See container/Dockerfile.
 services:
   sunfounder_stt:
-    image: ghcr.io/sunfounder/sunfounder-stt:1.0.4@sha256:5642e83c43ee1d40066473ae2848bb191f62f92b1b821c542a287b725ba85127
+    image: ghcr.io/sunfounder/sunfounder-stt:1.0.4@sha256:8fd89a78e0118eab484f7d85d599b15bebe670ec90e6c5acaae88ea3dd313853
     volumes:
       - ${APP_HOME}/audio_output:/app/audio_output
       - /run/arduino-router.sock:/run/arduino-router.sock
