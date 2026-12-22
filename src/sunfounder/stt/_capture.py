@@ -8,6 +8,9 @@ explicit device supplied by the caller.
 from __future__ import annotations
 
 import math
+import re
+import subprocess
+import sys
 import threading
 from typing import Any
 
@@ -18,6 +21,30 @@ SAMPLE_RATE = 16000
 SAMPLE_WIDTH = 2
 CHANNELS = 1
 BUFFER_FRAMES = 1024
+
+# Uno Q Media Carrier routing from Arduino's Media Carrier user manual.
+# The built-in microphone arrives as the PipeWire jack source. After a reboot
+# its ALSA codec route is off until these controls are set; USB microphones do
+# not need this block.
+_BUILTIN_MIXER_ENABLE = (
+    ("MultiMedia3 Mixer TX_CODEC_DMA_TX_3", "1"),
+    ("TX DEC0 MUX", "SWR_MIC"),
+    ("TX SMIC MUX0", "SWR_MIC1"),
+    ("TX_AIF1_CAP Mixer DEC0", "1"),
+    ("ADC2 Switch", "1"),
+    ("ADC2 MUX", "INP2"),
+    ("ADC2_MIXER Switch", "1"),
+    ("ADC2 Volume", "5"),
+    ("TX_DEC0 Volume", "100"),
+)
+_BUILTIN_MIXER_DISABLE = (
+    ("ADC2_MIXER Switch", "0"),
+    ("MultiMedia3 Mixer TX_CODEC_DMA_TX_3", "0"),
+)
+
+
+def _warn(message: str) -> None:
+    print(f"[STT] {message}", file=sys.stderr, flush=True)
 
 
 class CaptureError(RuntimeError):
@@ -36,6 +63,8 @@ class MicrophoneCapture:
         self._recording = False
         self._error: Exception | None = None
         self._audio_level = 0.0
+        self._mixer_active = False
+        self._mixer_card = 0
 
     @property
     def is_recording(self) -> bool:
@@ -62,14 +91,21 @@ class MicrophoneCapture:
 
         microphone = None
         try:
-            microphone = Microphone(
-                device=self.device,
-                sample_rate=self.sample_rate,
-                channels=CHANNELS,
-                format=np.int16,
-                buffer_size=BUFFER_FRAMES,
-                auto_reconnect=False,
-            )
+            microphone = self._new_microphone(self.device)
+            stable_ref = str(getattr(microphone, "device_stable_ref", ""))
+            # The Microphone class exposes the built-in jack source as a PipeWire
+            # node. On UNO Q its 16 kHz mono conversion was noisy, while the
+            # same codec through its stable plughw hardware path was clean.
+            # Translate only that built-in PipeWire source to the hardware path;
+            # USB microphones already arrive as plughw devices.
+            builtin = stable_ref.startswith("pipewire:")
+            if builtin:
+                hardware = self._builtin_hardware_alias(stable_ref)
+                if hardware is not None:
+                    self._release_pipewire_claim(stable_ref)
+                    microphone = self._new_microphone(hardware)
+            if builtin or self._is_builtin_hardware(stable_ref):
+                self._enable_builtin_mixer(self._card_number(microphone))
             microphone.start()
         except Exception as exc:
             if microphone is not None:
@@ -77,6 +113,7 @@ class MicrophoneCapture:
                     microphone.stop()
                 except Exception:
                     pass
+            self._disable_builtin_mixer()
             raise CaptureError(
                 "Could not start microphone capture "
                 f"(device={self.device!r}). Connect a microphone or set STT_MICROPHONE "
@@ -111,6 +148,7 @@ class MicrophoneCapture:
                 microphone.stop()
             except Exception:
                 pass
+            self._disable_builtin_mixer()
 
     def stop(self) -> tuple[bytes, float]:
         """Stop capture and return (pcm_bytes, duration_seconds).
@@ -135,6 +173,7 @@ class MicrophoneCapture:
             if thread.is_alive() and error is None:
                 error = TimeoutError("microphone capture thread did not stop")
 
+        self._disable_builtin_mixer()
         self._error = None
         self._audio_level = 0.0
         if error is not None:
@@ -153,6 +192,106 @@ class MicrophoneCapture:
             self.stop()
         except CaptureError:
             pass
+
+    def _new_microphone(self, device: Any):
+        return Microphone(
+            device=device,
+            sample_rate=self.sample_rate,
+            channels=CHANNELS,
+            format=np.int16,
+            buffer_size=BUFFER_FRAMES,
+            auto_reconnect=False,
+        )
+
+    @staticmethod
+    def _builtin_hardware_alias(stable_ref: str) -> str | None:
+        """Map a built-in PipeWire source to its boot-stable plughw device."""
+        prefix = "pipewire:NODE="
+        if not stable_ref.startswith(prefix):
+            return None
+        node_name = stable_ref[len(prefix):]
+        try:
+            from arduino.app_peripherals.microphone.utils import list_audio_sources
+            usb_sources, builtin_sources = list_audio_sources()
+        except Exception as exc:
+            _warn(f"could not map PipeWire microphone {node_name} to ALSA: {exc}")
+            return None
+        for source in list(usb_sources) + list(builtin_sources):
+            props = source.get("info", {}).get("props", {})
+            if props.get("node.name") != node_name:
+                continue
+            path = str(props.get("api.alsa.path", ""))
+            match = re.match(r"^(?:hw|plughw)(?::CARD=([^,]+),DEV=(\d+)|:([^,]+),(\d+))$", path)
+            if match:
+                card = match.group(1) or match.group(3)
+                device = match.group(2) or match.group(4)
+                return f"plughw:CARD={card},DEV={device}"
+        _warn(f"no ALSA hardware route found for PipeWire microphone {node_name}")
+        return None
+
+    @staticmethod
+    def _release_pipewire_claim(stable_ref: str) -> None:
+        # The auto-selection path claimed this node. Release that claim before
+        # replacing the instance; the weakref finalizer later releases it again
+        # (DeviceRegistry.release is idempotent).
+        try:
+            from arduino.app_peripherals.microphone.microphone import _microphone_registry
+            _microphone_registry.release(stable_ref)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _is_builtin_hardware(stable_ref: str) -> bool:
+        if not stable_ref.startswith("plughw:"):
+            return False
+        try:
+            from arduino.app_peripherals.microphone import ALSAMicrophone
+            return stable_ref not in ALSAMicrophone.list_usb_devices()
+        except Exception:
+            return False
+
+    @staticmethod
+    def _card_number(microphone: Any) -> int:
+        stable_ref = str(getattr(microphone, "device_stable_ref", ""))
+        if "CARD=" in stable_ref:
+            card = stable_ref.split("CARD=", 1)[1].split(",", 1)[0]
+            try:
+                import alsaaudio
+                return alsaaudio.cards().index(card)
+            except Exception:
+                pass
+        return 0
+
+    def _amixer_set(self, name: str, value: str) -> subprocess.CompletedProcess[str] | None:
+        try:
+            return subprocess.run(
+                ["amixer", f"-c{self._mixer_card}", "cset", f"iface=MIXER,name={name}", value],
+                capture_output=True, text=True, timeout=5, check=False,
+            )
+        except Exception as exc:
+            _warn(f"amixer {name} {value} failed: {exc}")
+            return None
+
+    def _enable_builtin_mixer(self, card: int) -> None:
+        self._mixer_card = card
+        for name, value in _BUILTIN_MIXER_ENABLE:
+            result = self._amixer_set(name, value)
+            if result is None or result.returncode != 0:
+                detail = "" if result is None else (result.stderr or result.stdout).strip()
+                self._disable_builtin_mixer()
+                raise CaptureError(
+                    f"Could not enable the built-in microphone route ({name}={value}): {detail or 'amixer failed'}"
+                )
+        self._mixer_active = True
+
+    def _disable_builtin_mixer(self) -> None:
+        if not self._mixer_active:
+            return
+        self._mixer_active = False
+        for name, value in _BUILTIN_MIXER_DISABLE:
+            result = self._amixer_set(name, value)
+            if result is None or result.returncode != 0:
+                _warn(f"could not restore built-in microphone route ({name}={value})")
 
     @staticmethod
     def _level(pcm: bytes) -> float:

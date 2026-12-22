@@ -103,4 +103,4 @@ Current recording flag and the path of the last saved WAV (`""` when none).
 
 ## Audio path
 
-`start_listening()` and `start_recording()` call Arduino's `Microphone` class in the App container: there is no fixed ALSA card or device number. The App writes `/app/audio_output/stt_last.wav` (the App's `audio_output` folder) and the inference-only sidecar reads that file. The sidecar is not given audio devices.
+`start_listening()` and `start_recording()` call Arduino's `Microphone` class in the App container: there is no fixed ALSA card or device number. On the UNO Q Media Carrier the built-in microphone is exposed by that class as a PipeWire node; the Brick resolves the node through its `api.alsa.path` metadata to the stable `plughw:CARD=<card>,DEV=<n>` hardware device and applies Arduino's documented Media Carrier recording route for the capture. The route is closed again when capture stops. USB microphones use the `Microphone` class path directly and skip the built-in route. The App writes `/app/audio_output/stt_last.wav` (the App's `audio_output` folder) and the inference-only sidecar reads that file. The sidecar is not given audio devices.

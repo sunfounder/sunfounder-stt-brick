@@ -104,7 +104,7 @@ See [`docs/API.md`](../../../docs/API.md) for the full contract.
 
 ## Architecture
 
-Microphone capture happens in the App container through `arduino.app_peripherals.microphone.Microphone`. The App saves a 16 kHz mono WAV to `/app/audio_output/stt_last.wav`, which is shared with the inference-only sidecar. The sidecar receives neither audio devices nor the PulseAudio socket and the Brick does not hard-code an ALSA card or device number.
+Microphone capture happens in the App container through `arduino.app_peripherals.microphone.Microphone`. On the UNO Q Media Carrier the built-in microphone is delivered as a PipeWire node by that class; the Brick resolves it through the node metadata to its stable `plughw:CARD=<card>,DEV=<n>` hardware path and enables Arduino's documented Media Carrier recording route only for that input. The route is closed again when capture stops. USB microphones use the `Microphone` class path directly. The App saves a 16 kHz mono WAV to `/app/audio_output/stt_last.wav`, which is shared with the inference-only sidecar. The sidecar receives neither audio devices nor the PulseAudio socket and the Brick does not hard-code an ALSA card or device number.
 
 ## Errors
 
