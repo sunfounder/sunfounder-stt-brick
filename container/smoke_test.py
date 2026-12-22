@@ -17,8 +17,10 @@ def main():
     from sunfounder.stt import _version
     from sunfounder.stt.stt_whisper import WhisperSTT
 
-    assert _version.__version__ == "1.0.3", _version.__version__
+    assert _version.__version__ == "1.0.4", _version.__version__
     assert STT is not None and WhisperSTT is not None
+    from arduino.app_peripherals.microphone import Microphone
+    assert Microphone is not None
     for name in MODELS:
         path = os.path.join(MODEL_ROOT, *name.split("/"))
         assert os.path.getsize(path) > 0, path

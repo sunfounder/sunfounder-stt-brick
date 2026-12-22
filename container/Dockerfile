@@ -20,4 +20,5 @@ COPY src/sunfounder/stt /app/bricks/sunfounder/stt
 ENV PYTHONPATH=/app/bricks
 ENV HF_HUB_OFFLINE=1
 
+USER arduino
 ENTRYPOINT ["python3", "-u", "/app/bricks/sunfounder/stt/server.py"]

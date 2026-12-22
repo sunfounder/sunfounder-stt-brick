@@ -27,7 +27,8 @@ def stt_worker():
         
 
         print("Loading the local STT model...", flush=True)
-        stt = STT(type="local_fast", language="en")
+        # STT_LANGUAGE and STT_MICROPHONE come from the Brick configuration; both default to auto.
+        stt = STT(type="local_fast")
 
         print("Local STT is ready.", flush=True)
         print(f"The microphone will listen for {LISTEN_SECONDS} seconds each time.", flush=True)
@@ -43,8 +44,6 @@ def stt_worker():
 
                 print("Recognizing locally...", flush=True)
                 text = stt.get_result(timeout=60)
-                if isinstance(text, dict):
-                    text = text.get("text", "")
                 text = text.strip() if text else ""
 
                 if text:

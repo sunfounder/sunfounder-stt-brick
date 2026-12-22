@@ -1,5 +1,5 @@
 id: sunfounder:stt
-version: 1.0.3
+version: 1.0.4
 name: SunFounder STT
 description: Local and online speech-to-text for Arduino UNO Q using Whisper.
 author: SunFounder
@@ -10,3 +10,11 @@ license: MIT
 category: audio
 min_app_cli: 0.15.0
 supported_boards: [unoq]
+required_devices: [microphone]
+variables:
+  - name: STT_LANGUAGE
+    description: Whisper language code such as en or zh; auto detects the spoken language
+    default_value: auto
+  - name: STT_MICROPHONE
+    description: Microphone selector; auto prefers USB then the carrier microphone, or use an index, usb:1, jack:1 or an ALSA device name
+    default_value: auto
