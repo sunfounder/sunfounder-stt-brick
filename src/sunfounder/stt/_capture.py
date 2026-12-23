@@ -37,10 +37,9 @@ _BUILTIN_MIXER_ENABLE = (
     ("ADC2 Volume", "5"),
     ("TX_DEC0 Volume", "100"),
 )
-_BUILTIN_MIXER_DISABLE = (
-    ("ADC2_MIXER Switch", "0"),
-    ("MultiMedia3 Mixer TX_CODEC_DMA_TX_3", "0"),
-)
+# The values above are applied only while capturing. Before changing any
+# control, save its current value and write that exact value back when the
+# capture ends so the carrier mixer is left as other Apps had it.
 
 
 def _warn(message: str) -> None:
@@ -63,8 +62,9 @@ class MicrophoneCapture:
         self._recording = False
         self._error: Exception | None = None
         self._audio_level = 0.0
-        self._mixer_active = False
+        self._mixer_lock = threading.RLock()
         self._mixer_card = 0
+        self._mixer_snapshot: list[tuple[str, str]] | None = None
 
     @property
     def is_recording(self) -> bool:
@@ -113,7 +113,7 @@ class MicrophoneCapture:
                     microphone.stop()
                 except Exception:
                     pass
-            self._disable_builtin_mixer()
+            self._restore_builtin_mixer()
             raise CaptureError(
                 "Could not start microphone capture "
                 f"(device={self.device!r}). Connect a microphone or set STT_MICROPHONE "
@@ -148,7 +148,7 @@ class MicrophoneCapture:
                 microphone.stop()
             except Exception:
                 pass
-            self._disable_builtin_mixer()
+            self._restore_builtin_mixer()
 
     def stop(self) -> tuple[bytes, float]:
         """Stop capture and return (pcm_bytes, duration_seconds).
@@ -173,7 +173,7 @@ class MicrophoneCapture:
             if thread.is_alive() and error is None:
                 error = TimeoutError("microphone capture thread did not stop")
 
-        self._disable_builtin_mixer()
+        self._restore_builtin_mixer()
         self._error = None
         self._audio_level = 0.0
         if error is not None:
@@ -272,26 +272,57 @@ class MicrophoneCapture:
             _warn(f"amixer {name} {value} failed: {exc}")
             return None
 
-    def _enable_builtin_mixer(self, card: int) -> None:
-        self._mixer_card = card
-        for name, value in _BUILTIN_MIXER_ENABLE:
-            result = self._amixer_set(name, value)
-            if result is None or result.returncode != 0:
-                detail = "" if result is None else (result.stderr or result.stdout).strip()
-                self._disable_builtin_mixer()
-                raise CaptureError(
-                    f"Could not enable the built-in microphone route ({name}={value}): {detail or 'amixer failed'}"
-                )
-        self._mixer_active = True
+    def _amixer_get(self, name: str) -> str:
+        """Read the current raw value of one mixer control from amixer."""
+        try:
+            result = subprocess.run(
+                ["amixer", f"-c{self._mixer_card}", "cget", f"iface=MIXER,name={name}"],
+                capture_output=True, text=True, timeout=5, check=False,
+            )
+        except Exception as exc:
+            raise CaptureError(f"Could not read the built-in microphone mixer ({name}): {exc}") from exc
+        detail = (result.stderr or result.stdout).strip()
+        if result.returncode != 0:
+            raise CaptureError(
+                f"Could not read the built-in microphone mixer ({name}): {detail or 'amixer failed'}"
+            )
+        for line in result.stdout.splitlines():
+            if ": values=" in line:
+                value = line.split(": values=", 1)[1].strip()
+                if value:
+                    return value
+        raise CaptureError(
+            f"Could not parse the built-in microphone mixer value for {name}: {detail or 'no values line'}"
+        )
 
-    def _disable_builtin_mixer(self) -> None:
-        if not self._mixer_active:
-            return
-        self._mixer_active = False
-        for name, value in _BUILTIN_MIXER_DISABLE:
-            result = self._amixer_set(name, value)
-            if result is None or result.returncode != 0:
-                _warn(f"could not restore built-in microphone route ({name}={value})")
+    def _enable_builtin_mixer(self, card: int) -> None:
+        with self._mixer_lock:
+            self._mixer_card = card
+            # Read every value before writing anything. If a read fails, the
+            # mixer has not been touched yet. The saved values are restored in
+            # reverse order on success, failure, or a background capture error.
+            snapshot = [(name, self._amixer_get(name)) for name, _ in _BUILTIN_MIXER_ENABLE]
+            self._mixer_snapshot = snapshot
+            for name, value in _BUILTIN_MIXER_ENABLE:
+                result = self._amixer_set(name, value)
+                if result is None or result.returncode != 0:
+                    detail = "" if result is None else (result.stderr or result.stdout).strip()
+                    self._restore_builtin_mixer()
+                    raise CaptureError(
+                        f"Could not enable the built-in microphone route ({name}={value}): {detail or 'amixer failed'}"
+                    )
+
+    def _restore_builtin_mixer(self) -> None:
+        with self._mixer_lock:
+            snapshot = self._mixer_snapshot
+            self._mixer_snapshot = None
+            if snapshot is None:
+                return
+            for name, value in reversed(snapshot):
+                result = self._amixer_set(name, value)
+                if result is None or result.returncode != 0:
+                    detail = "" if result is None else (result.stderr or result.stdout).strip()
+                    _warn(f"could not restore built-in microphone mixer ({name}={value!r}): {detail or 'amixer failed'}")
 
     @staticmethod
     def _level(pcm: bytes) -> float:

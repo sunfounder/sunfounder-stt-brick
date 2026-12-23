@@ -7,6 +7,7 @@ Speech-to-text Brick for Arduino UNO Q. The App records from a USB or carrier mi
 - Push-to-talk transcription with `start_listening()`, `stop_listening()` and `get_result()`.
 - Microphone selection through Arduino's `Microphone` class: automatic (USB first, then the carrier microphone), an index, the `usb:1` / `jack:1` aliases or an explicit ALSA device.
 - Clear errors when the microphone cannot be opened (no silent `No speech detected` loop).
+- Restores the built-in microphone mixer to its previous settings after every capture, including failed starts and background capture errors.
 - Three backends through one `STT` class: `local_fast` (faster-whisper, default), `local_standard` (whisper.cpp) and `online` (OpenAI Whisper API).
 - Automatic language detection by default; set `language` or `STT_LANGUAGE` for a fixed language.
 - Raw microphone recording helpers: `start_recording()`, `stop_recording()`, `get_audio_level()`.
@@ -22,7 +23,7 @@ Speech-to-text Brick for Arduino UNO Q. The App records from a USB or carrier mi
 Install from App Lab: **Bricks** -> **Community** -> **SunFounder STT** -> **Install**, then add it to an App. From a terminal:
 
 ```bash
-arduino-app-cli brick install sunfounder:stt@1.0.4
+arduino-app-cli brick install sunfounder:stt@1.0.5
 ```
 
 Declare it in `app.yaml`:
@@ -30,7 +31,7 @@ Declare it in `app.yaml`:
 ```yaml
 bricks:
   - sunfounder:stt:
-      version: 1.0.4
+      version: 1.0.5
 ```
 
 ## Code example and usage
@@ -65,7 +66,7 @@ Set these variables in the Brick configuration in App Lab or under the Brick ent
 ```yaml
 bricks:
   - sunfounder:stt:
-      version: 1.0.4
+      version: 1.0.5
       variables:
         STT_LANGUAGE: en
         STT_MICROPHONE: auto
@@ -104,7 +105,7 @@ See [`docs/API.md`](../../../docs/API.md) for the full contract.
 
 ## Architecture
 
-Microphone capture happens in the App container through `arduino.app_peripherals.microphone.Microphone`. On the UNO Q Media Carrier the built-in microphone is delivered as a PipeWire node by that class; the Brick resolves it through the node metadata to its stable `plughw:CARD=<card>,DEV=<n>` hardware path and enables Arduino's documented Media Carrier recording route only for that input. The route is closed again when capture stops. USB microphones use the `Microphone` class path directly. The App saves a 16 kHz mono WAV to `/app/audio_output/stt_last.wav`, which is shared with the inference-only sidecar. The sidecar receives neither audio devices nor the PulseAudio socket and the Brick does not hard-code an ALSA card or device number.
+Microphone capture happens in the App container through `arduino.app_peripherals.microphone.Microphone`. On the UNO Q Media Carrier the built-in microphone is delivered as a PipeWire node by that class; the Brick resolves it through the node metadata to its stable `plughw:CARD=<card>,DEV=<n>` hardware path and enables Arduino's documented Media Carrier recording route only for that input. Before changing the routing controls for a capture, the Brick reads and saves their current values and writes those exact values back when capture ends (including failed starts and background capture errors). USB microphones use the `Microphone` class path directly. The App saves a 16 kHz mono WAV to `/app/audio_output/stt_last.wav`, which is shared with the inference-only sidecar. The sidecar receives neither audio devices nor the PulseAudio socket and the Brick does not hard-code an ALSA card or device number.
 
 ## Errors
 

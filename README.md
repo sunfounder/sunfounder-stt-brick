@@ -19,7 +19,7 @@ The App captures the microphone with Arduino's `Microphone` peripheral (USB or c
 
 ## Use
 
-Open App Lab, go to **Bricks → Community**, find **SunFounder STT** and install it; then add `sunfounder:stt` to an App. From the command line: `arduino-app-cli brick install sunfounder:stt@1.0.4`.
+Open App Lab, go to **Bricks → Community**, find **SunFounder STT** and install it; then add `sunfounder:stt` to an App. From the command line: `arduino-app-cli brick install sunfounder:stt@1.0.5`.
 
 The API, options and error behaviour are documented in [`src/sunfounder/stt/README.md`](src/sunfounder/stt/README.md) and [`docs/API.md`](docs/API.md). See [`examples/local_stt`](examples/local_stt) for a minimal App. The `STT_LANGUAGE` (default `auto`) and `STT_MICROPHONE` (default `auto`) Brick variables can be set in App Lab without editing code.
 
@@ -27,9 +27,9 @@ The API, options and error behaviour are documented in [`src/sunfounder/stt/READ
 
 App Lab 0.13.0 / `arduino-app-cli` 0.15.0 runs third-party Bricks from a registry zip. Registry containers must be pinned by digest and cannot use `build:`; the image holds the dependencies and both tiny Whisper models once for every App that uses the Brick.
 
-1. Trigger **Build STT brick image** for a version that equals `brick_config.yaml`'s `version` (currently `1.0.4`). The workflow builds `linux/arm64` from `container/Dockerfile` and prints `ghcr.io/sunfounder/sunfounder-stt:<version>@sha256:...` in its summary.
+1. Trigger **Build STT brick image** for a version that equals `brick_config.yaml`'s `version` (currently `1.0.5`). The workflow builds `linux/arm64` from `container/Dockerfile` and prints `ghcr.io/sunfounder/sunfounder-stt:<version>@sha256:...` in its summary.
 2. Put that digest into `src/sunfounder/stt/brick_compose.yaml` and commit it.
-3. Create a GitHub Release whose tag is exactly the version (for example `1.0.4`). The release workflow builds the registry zip, validates it, attaches it and adds the Arduino Brick Registry submission link to the release notes.
+3. Create a GitHub Release whose tag is exactly the version (for example `1.0.5`). The release workflow builds the registry zip, validates it, attaches it and adds the Arduino Brick Registry submission link to the release notes.
 
 ## Local checks
 

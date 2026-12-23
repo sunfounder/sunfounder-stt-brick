@@ -1,5 +1,5 @@
 id: sunfounder:stt
-version: 1.0.4
+version: 1.0.5
 name: SunFounder STT
 description: Local and online speech-to-text for Arduino UNO Q using Whisper.
 author: SunFounder

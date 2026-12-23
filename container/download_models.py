@@ -53,7 +53,7 @@ def download(relative_path, url, expected_sha256):
     os.makedirs(os.path.dirname(destination), exist_ok=True)
     temporary_path = destination + ".part"
     print(f"fetch   {relative_path}", flush=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "sunfounder-stt-brick/1.0.4"})
+    request = urllib.request.Request(url, headers={"User-Agent": "sunfounder-stt-brick/1.0.5"})
     with urllib.request.urlopen(request, timeout=120) as response, open(temporary_path, "wb") as stream:
         shutil.copyfileobj(response, stream, length=1024 * 1024)
 
